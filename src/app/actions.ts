@@ -176,50 +176,186 @@ export const deleteTransaction = async (transactionId:string)=>{
 }
 
 
-export default function getTransactionByEmailAndPeriod(email:string,period:string){
-    try{
-        const now = new Date();
-        let datelimit
 
-        switch(period){
-            case 'last30':
-                datelimit=new Date(now)
-                datelimit.setDate(now.getDate()-30)
-                break
-             case 'last90':
-                datelimit=new Date(now)
-                datelimit.setDate(now.getDate()-90)
-                break
-             case 'last7':
-                datelimit=new Date(now)
-                datelimit.setDate(now.getDate()-7)
-                break
-        default:
-            throw new Error("periode invalide ")
-              }
+export async function getTransactionByEmailAndPeriod(
+  email: string,
+  period: string
+) {
+  try {
+    const now = new Date();
+    let datelimit: Date;
 
-            const user = prisma.user.findUnique({
-                where:{email},
-                include : {
-                    budgets:{
-                        include:{
-                            transactions:{
-                                where:{
-                                    createdAt:{
-                                        gte:datelimit
-                                    }
-                                },
-                                orderBy:{
-                                    createdAt:'desc'
-                                }
-                            }
-                        }
-                    }
-                }
-            })
-        
-            return user
-    }catch{
-        console.error("Erreur lors de la recuperation")
+    switch (period) {
+      case "last30":
+        datelimit = new Date(now);
+        datelimit.setDate(now.getDate() - 30);
+        break;
+
+      case "last90":
+        datelimit = new Date(now);
+        datelimit.setDate(now.getDate() - 90);
+        break;
+
+      case "last7":
+        datelimit = new Date(now);
+        datelimit.setDate(now.getDate() - 7);
+        break;
+        case "last365":
+          datelimit = new Date(now);
+          datelimit.setFullYear(now.getFullYear() - 1);
+          break;
+
+      default:
+        throw new Error("Période invalide");
     }
-  }   
+
+    const user = await prisma.user.findUnique({
+      where: { email },
+      include: {
+        budgets: {
+          include: {
+            transactions: {
+              where: {
+                createdAt: {
+                  gte: datelimit,
+                },
+              },
+              orderBy: {
+                createdAt: "desc",
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!user) return [];
+
+    // Récupérer toutes les transactions de tous les budgets
+    const transactions = user.budgets.flatMap((budget) =>
+      budget.transactions.map((txn) => ({
+        ...txn,
+        budgetName: budget.name,
+        budgetId: budget.id,
+      }))
+    );
+
+    return transactions;
+
+  } catch (error) {
+    console.error("Erreur lors de la récupération :", error);
+    throw error;
+  }
+}
+
+export async function getTotalAmount(email: string) {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { email },
+      include: {
+        budgets: {
+          include: {
+            transactions: true,
+          },
+        },
+      },
+    });
+
+    if (!user) return 0;
+
+  const totalAmont = user.budgets.reduce((sum, budget) => {
+      return sum + budget.transactions.reduce((budgetSum, txn) => {
+        return budgetSum + txn.amount;
+      }, 0);
+    }, 0);
+
+    return totalAmont;
+  } catch (error) {
+    console.error("Erreur lors de la récupération du montant total :", error);
+    throw error;
+  }
+}
+
+
+export async function getTotalTransactionCount(email: string) {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { email },
+      include: {
+        budgets: {
+          include: {
+            transactions: true,
+          },
+        },
+      },
+    });
+
+    if (!user) return 0;
+
+    const totalTransactions = user.budgets.reduce((sum, budget) => {
+      return sum + budget.transactions.length;
+    }, 0);
+
+    return totalTransactions;
+  } catch (error) {
+    console.error("Erreur lors de la récupération du nombre total de transactions :", error);
+    throw error;
+  }
+}
+
+export async function getReachBudgets(email: string) {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { email },
+      include: {
+        budgets: {
+          include: {
+            transactions: true,
+          },
+        },
+      },
+    });
+
+    if (!user) return 0;
+
+    const totalBudgets = user.budgets.length;
+    const reachBudget = user.budgets.filter((budget) => {
+        const totalTransactionAmount = budget.transactions.reduce((sum, txn) => sum + txn.amount, 0);
+        return totalTransactionAmount >=budget.amount;  
+    }).length;
+    return `${reachBudget}/${totalBudgets}`;
+  } catch (error) {
+    console.error("Erreur lors de la récupération du nombre de budgets :", error);
+    throw error;
+  }
+}
+
+export async function getUserBudgetData(email: string) {
+    try {
+        const user = await prisma.user.findUnique({
+            where: { email },
+            include: {
+                budgets: {
+                    include: {
+                        transactions: true,
+                    },
+                },
+            },
+        });
+
+        if (!user) return null;
+
+       const data = user.budgets.map((budget) => {
+            const totalTransactionAmount = budget.transactions.reduce((sum, txn) => sum + txn.amount, 0);
+            return {
+                budgetName: budget.name,
+                totalBudget:budget.amount,
+                totalTransactionAmount,
+            };
+        });
+        return data;
+    } catch (error) {
+        console.error("Erreur lors de la récupération des données de budget de l'utilisateur :", error);
+        throw error;
+    }
+}

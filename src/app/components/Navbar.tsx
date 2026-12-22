@@ -30,7 +30,7 @@ export default function Navbar() {
                                     Mes budgets
                                 </Link>
                                  <Link href="/depenses" className="btn">
-                                    Mes Transactions
+                                    Mes transactions
                                 </Link>
                             </div>
                             <UserButton/>
